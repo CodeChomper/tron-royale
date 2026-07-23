@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Tron Royale</title>
+  <style>
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #05060a;
+      color: #eafcff;
+      font-family: -apple-system, system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    h1 {
+      letter-spacing: 4px;
+      font-size: 28px;
+      margin: 40px 0 4px;
+      color: #39ff88;
+      text-shadow: 0 0 12px #39ff88aa;
+    }
+
+    .sub {
+      color: #7fa;
+      opacity: 0.7;
+      margin-bottom: 24px;
+      font-size: 13px;
+    }
+
+    input {
+      background: #10141c;
+      border: 1px solid #2a3446;
+      color: #eafcff;
+      padding: 14px;
+      border-radius: 10px;
+      font-size: 16px;
+      width: 240px;
+      text-align: center;
+    }
+
+    button {
+      background: #16c784;
+      color: #04150c;
+      border: none;
+      border-radius: 10px;
+      padding: 14px 22px;
+      font-size: 16px;
+      font-weight: 600;
+      margin-top: 14px;
+      box-shadow: 0 0 16px #16c78455;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #1c2433;
+      color: #cfe;
+      box-shadow: none;
+    }
+
+    button:disabled {
+      opacity: 0.35;
+    }
+
+    #lobbyList {
+      width: 280px;
+      margin-top: 10px;
+    }
+
+    .prow {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #10141c;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    .prow span.nm {
+      flex: 1;
+      font-size: 14px;
+    }
+
+    .botTag {
+      font-size: 11px;
+      opacity: 0.6;
+    }
+
+    .removeBtn {
+      background: #2a1620;
+      color: #ff6b8a;
+      padding: 4px 10px;
+      margin: 0;
+      font-size: 12px;
+      box-shadow: none;
+    }
+
+    .botRow {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .botRow button {
+      padding: 8px 12px;
+      font-size: 13px;
+      margin: 0;
+    }
+
+    #countdownNum {
+      font-size: 90px;
+      font-weight: 800;
+      color: #39ff88;
+      text-shadow: 0 0 30px #39ff88;
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #gameScreen {
+      touch-action: none;
+    }
+
+    canvas {
+      touch-action: none;
+      display: block;
+    }
+
+    #hud {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      opacity: 0.7;
+      pointer-events: none;
+    }
+
+    #endTitle {
+      font-size: 26px;
+      margin-top: 60px;
+    }
+
+    #endWinner {
+      font-size: 20px;
+      margin-top: 6px;
+    }
+
+    .hint {
+      position: fixed;
+      bottom: 18px;
+      font-size: 12px;
+      opacity: 0.5;
+      text-align: center;
+      width: 100%;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="joinScreen" class="screen active">
+    <h1>TRON ROYALE</h1>
+    <div class="sub">last cycle riding wins</div>
+    <input id="nameInput" placeholder="your name" maxlength="14">
+    <button id="joinBtn">JOIN</button>
+  </div>
+
+  <div id="lobbyScreen" class="screen">
+    <h1>LOBBY</h1>
+    <div class="sub" id="lobbySub">waiting for host...</div>
+    <div id="lobbyList"></div>
+    <div id="hostControls" style="display:none">
+      <div class="botRow">
+        <button class="secondary" onclick="addBot(0)">+ Easy Bot</button>
+        <button class="secondary" onclick="addBot(1)">+ Med Bot</button>
+        <button class="secondary" onclick="addBot(2)">+ Hard Bot</button>
+      </div>
+      <button id="startBtn" onclick="startMatch()">START MATCH</button>
+    </div>
+  </div>
+
+  <div id="countdownScreen" class="screen">
+    <div id="countdownNum">3</div>
+  </div>
+
+  <div id="gameScreen" class="screen">
+    <div id="hud"><span id="hudNames"></span></div>
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div id="endScreen" class="screen">
+    <div id="endTitle">ROUND OVER</div>
+    <div id="endWinner"></div>
+    <button id="playAgainBtn" onclick="playAgain()" style="display:none">PLAY AGAIN</button>
+    <div class="sub" id="waitMsg" style="margin-top:20px;">waiting for host to restart...</div>
+  </div>
+
+  <div class="hint">swipe left / right to turn</div>
+
+  <script>
+    let ws;
+    let myId = 0, myColor = "#39ff88", isHost = false, hostId = 0;
+    let gridW = 40, gridH = 26;
+    let players = {};      // id -> {x,y,color,name,alive}
+    let trailCanvasCtx, canvas;
+    let cellSize = 10;
+
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${proto}://${location.host}/ws`);
+      ws.onmessage = (ev) => handleMessage(JSON.parse(ev.data));
+      ws.onclose = () => setTimeout(connect, 1000);
+    }
+    connect();
+
+    document.getElementById('joinBtn').onclick = () => {
+      const name = document.getElementById('nameInput').value.trim();
+      ws.send(JSON.stringify({ t: "join", name }));
+      showScreen('lobbyScreen');
+    };
+
+    function addBot(diff) { ws.send(JSON.stringify({ t: "addBot", difficulty: diff })); }
+    function removeBot(id) { ws.send(JSON.stringify({ t: "removeBot", id })); }
+    function startMatch() { ws.send(JSON.stringify({ t: "start" })); }
+    function playAgain() { ws.send(JSON.stringify({ t: "playAgain" })); }
+
+    function handleMessage(msg) {
+      switch (msg.t) {
+        case 'joined':
+          myId = msg.id; myColor = msg.color; isHost = msg.isHost;
+          break;
+        case 'lobby':
+          renderLobby(msg);
+          break;
+        case 'begin':
+          setupGame(msg);
+          showScreen('countdownScreen');
+          break;
+        case 'countdown':
+          document.getElementById('countdownNum').textContent = msg.n > 0 ? msg.n : 'GO!';
+          if (msg.n === 0) setTimeout(() => showScreen('gameScreen'), 400);
+          break;
+        case 'tick':
+          applyTick(msg.m);
+          break;
+        case 'end':
+          showEnd(msg.winnerId);
+          break;
+      }
+    }
+
+    function renderLobby(msg) {
+      hostId = msg.hostId;
+      isHost = (myId === hostId && myId !== 0);
+      const list = document.getElementById('lobbyList');
+      list.innerHTML = '';
+      msg.players.forEach(p => {
+        const row = document.createElement('div');
+        row.className = 'prow';
+        row.innerHTML = `<div class="dot" style="background:${p.color};color:${p.color}"></div>
+      <span class="nm">${p.name}${p.id === msg.hostId ? ' (host)' : ''}</span>
+      ${p.isBot ? `<span class="botTag">bot</span>` : ''}
+      ${p.isBot && isHost ? `<button class="removeBtn" onclick="removeBot(${p.id})">x</button>` : ''}`;
+        list.appendChild(row);
+      });
+      document.getElementById('hostControls').style.display = isHost ? 'block' : 'none';
+      document.getElementById('lobbySub').textContent = isHost
+        ? 'add bots or wait for friends, then start'
+        : 'waiting for host to start...';
+      document.getElementById('startBtn').disabled = msg.players.length < 2;
+    }
+
+    function setupGame(msg) {
+      gridW = msg.gridW; gridH = msg.gridH;
+      players = {};
+      msg.players.forEach(p => {
+        players[p.id] = { x: p.x, y: p.y, color: p.color, name: p.name, alive: true, trail: [[p.x, p.y]] };
+      });
+      document.getElementById('hudNames').textContent = msg.players.map(p => p.name).join(' · ');
+
+      canvas = document.getElementById('canvas');
+      const dpr = window.devicePixelRatio || 1;
+      const w = window.innerWidth, h = window.innerHeight;
+      canvas.width = w * dpr; canvas.height = h * dpr;
+      canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+      trailCanvasCtx = canvas.getContext('2d');
+      trailCanvasCtx.scale(dpr, dpr);
+      cellSize = Math.min(w / gridW, h / gridH);
+
+      trailCanvasCtx.fillStyle = '#05060a';
+      trailCanvasCtx.fillRect(0, 0, w, h);
+      drawGridLines(w, h);
+    }
+
+    function drawGridLines(w, h) {
+      trailCanvasCtx.strokeStyle = 'rgba(57,255,136,0.06)';
+      trailCanvasCtx.lineWidth = 1;
+      for (let x = 0; x <= gridW; x++) {
+        trailCanvasCtx.beginPath();
+        trailCanvasCtx.moveTo(x * cellSize, 0);
+        trailCanvasCtx.lineTo(x * cellSize, gridH * cellSize);
+        trailCanvasCtx.stroke();
+      }
+      for (let y = 0; y <= gridH; y++) {
+        trailCanvasCtx.beginPath();
+        trailCanvasCtx.moveTo(0, y * cellSize);
+        trailCanvasCtx.lineTo(gridW * cellSize, y * cellSize);
+        trailCanvasCtx.stroke();
+      }
+    }
+
+    function applyTick(moves) {
+      moves.forEach(m => {
+        const p = players[m.id];
+        if (!p) return;
+        if (p.alive && !m.a) {
+          // just died — flash a small burst at last position
+          drawCell(p.x, p.y, '#ffffff');
+        }
+        p.alive = m.a;
+        if (m.a) {
+          drawCell(m.x, m.y, p.color);
+          p.x = m.x; p.y = m.y;
+        }
+      });
+    }
+
+    function drawCell(x, y, color) {
+      trailCanvasCtx.fillStyle = color;
+      trailCanvasCtx.shadowColor = color;
+      trailCanvasCtx.shadowBlur = 6;
+      trailCanvasCtx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+      trailCanvasCtx.shadowBlur = 0;
+    }
+
+    function showEnd(winnerId) {
+      showScreen('endScreen');
+      const winner = players[winnerId];
+      document.getElementById('endWinner').textContent = winner ? `${winner.name} wins!` : 'Draw — no survivors';
+      document.getElementById('endWinner').style.color = winner ? winner.color : '#ccc';
+      document.getElementById('playAgainBtn').style.display = isHost ? 'inline-block' : 'none';
+      document.getElementById('waitMsg').style.display = isHost ? 'none' : 'block';
+    }
+
+    // ---- swipe controls ----
+    let touchStartX = null, touchStartY = null;
+    document.getElementById('gameScreen').addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      touchStartX = t.clientX; touchStartY = t.clientY;
+    }, { passive: true });
+
+    document.getElementById('gameScreen').addEventListener('touchend', (e) => {
+      if (touchStartX === null) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - touchStartX;
+      const dy = t.clientY - touchStartY;
+      if (Math.abs(dx) < 24 && Math.abs(dy) < 24) { touchStartX = null; return; } // too small, ignore
+      // Determine turn direction relative to screen swipe, translated to left/right turn command.
+      // Simplest robust approach: horizontal swipe = one turn, vertical swipe = other turn,
+      // sign picks left vs right. Server just needs -1/1, so we send based on swipe angle.
+      const horizontal = Math.abs(dx) > Math.abs(dy);
+      const dir = horizontal ? (dx > 0 ? 1 : -1) : (dy > 0 ? 1 : -1);
+      ws.send(JSON.stringify({ t: "turn", dir }));
+      touchStartX = null;
+    }, { passive: true });
+  </script>
+</body>
+
+</html>
