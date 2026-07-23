@@ -166,14 +166,38 @@
       pointer-events: none;
     }
 
+    #endScreen {
+      background: transparent;
+      pointer-events: none;
+    }
+
+    .endPanel {
+      pointer-events: auto;
+      margin-top: 70px;
+      background: rgba(8, 10, 16, 0.75);
+      border: 1px solid #2a3446;
+      border-radius: 14px;
+      padding: 26px 34px;
+      text-align: center;
+      box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+    }
+
     #endTitle {
       font-size: 26px;
-      margin-top: 60px;
+      margin: 0 0 4px;
     }
 
     #endWinner {
       font-size: 20px;
       margin-top: 6px;
+    }
+
+    #lobbyBg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
     }
 
     .hint {
@@ -197,6 +221,7 @@
   </div>
 
   <div id="lobbyScreen" class="screen">
+    <canvas id="lobbyBg"></canvas>
     <h1>LOBBY</h1>
     <div class="sub" id="lobbySub">waiting for host...</div>
     <div id="lobbyList"></div>
@@ -215,15 +240,18 @@
   </div>
 
   <div id="gameScreen" class="screen">
-    <div id="hud"><span id="hudNames"></span></div>
+    <div id="hud"><span id="hudNames"></span><button id="hudEndBtn" class="removeBtn" style="pointer-events:auto;display:none" onclick="backToLobby()">END</button></div>
     <canvas id="canvas"></canvas>
   </div>
 
   <div id="endScreen" class="screen">
-    <div id="endTitle">ROUND OVER</div>
-    <div id="endWinner"></div>
-    <button id="playAgainBtn" onclick="playAgain()" style="display:none">PLAY AGAIN</button>
-    <div class="sub" id="waitMsg" style="margin-top:20px;">waiting for host to restart...</div>
+    <div class="endPanel">
+      <div id="endTitle">ROUND OVER</div>
+      <div id="endWinner"></div>
+      <button id="playAgainBtn" onclick="playAgain()" style="display:none">PLAY AGAIN</button>
+      <button id="backToLobbyBtn" class="secondary" onclick="backToLobby()" style="display:none">BACK TO LOBBY</button>
+      <div class="sub" id="waitMsg" style="margin-top:20px;">waiting for host to restart...</div>
+    </div>
   </div>
 
   <div class="hint">swipe left / right to turn</div>
@@ -239,6 +267,75 @@
     function showScreen(id) {
       document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
       document.getElementById(id).classList.add('active');
+      if (id === 'lobbyScreen') startLobbyBg(); else stopLobbyBg();
+    }
+
+    // ---- lobby background animation: tiny cycles riding around, purely
+    // decorative and client-side only — the ESP32 is never involved. ----
+    let lobbyBgCtx, lobbyBgRAF = null, lobbyBikes = [];
+    const LOBBY_CELL = 6;
+    const LOBBY_COLORS = ["#39ff88", "#ff3860", "#3ba7ff", "#ffd23f", "#c93bff", "#ff8a3b", "#3bffe0", "#ff3bd6"];
+
+    function startLobbyBg() {
+      const bg = document.getElementById('lobbyBg');
+      const dpr = window.devicePixelRatio || 1;
+      const w = window.innerWidth, h = window.innerHeight;
+      bg.width = w * dpr; bg.height = h * dpr;
+      bg.style.width = w + 'px'; bg.style.height = h + 'px';
+      lobbyBgCtx = bg.getContext('2d');
+      lobbyBgCtx.scale(dpr, dpr);
+      lobbyBgCtx.fillStyle = '#05060a';
+      lobbyBgCtx.fillRect(0, 0, w, h);
+
+      lobbyBikes = [];
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (let i = 0; i < 14; i++) {
+        const d = dirs[Math.floor(Math.random() * 4)];
+        lobbyBikes.push({
+          x: Math.floor(Math.random() * (w / LOBBY_CELL)) * LOBBY_CELL,
+          y: Math.floor(Math.random() * (h / LOBBY_CELL)) * LOBBY_CELL,
+          dx: d[0], dy: d[1],
+          color: LOBBY_COLORS[i % LOBBY_COLORS.length],
+          turnAt: performance.now() + 400 + Math.random() * 1500
+        });
+      }
+      if (lobbyBgRAF) cancelAnimationFrame(lobbyBgRAF);
+      lobbyBgLoop();
+    }
+
+    function stopLobbyBg() {
+      if (lobbyBgRAF) { cancelAnimationFrame(lobbyBgRAF); lobbyBgRAF = null; }
+    }
+
+    function lobbyBgLoop() {
+      const w = window.innerWidth, h = window.innerHeight;
+      lobbyBgCtx.fillStyle = 'rgba(5,6,10,0.06)';
+      lobbyBgCtx.fillRect(0, 0, w, h);
+
+      const now = performance.now();
+      lobbyBikes.forEach(b => {
+        if (now > b.turnAt) {
+          const turn = Math.random() < 0.5 ? 1 : -1;
+          const ndx = turn === 1 ? -b.dy : b.dy;
+          const ndy = turn === 1 ? b.dx : -b.dx;
+          b.dx = ndx; b.dy = ndy;
+          b.turnAt = now + 500 + Math.random() * 1500;
+        }
+        b.x += b.dx * LOBBY_CELL * 0.6;
+        b.y += b.dy * LOBBY_CELL * 0.6;
+        if (b.x < -LOBBY_CELL) b.x = w;
+        if (b.x > w) b.x = -LOBBY_CELL;
+        if (b.y < -LOBBY_CELL) b.y = h;
+        if (b.y > h) b.y = -LOBBY_CELL;
+
+        lobbyBgCtx.fillStyle = b.color;
+        lobbyBgCtx.shadowColor = b.color;
+        lobbyBgCtx.shadowBlur = 5;
+        lobbyBgCtx.fillRect(b.x, b.y, LOBBY_CELL, LOBBY_CELL);
+        lobbyBgCtx.shadowBlur = 0;
+      });
+
+      lobbyBgRAF = requestAnimationFrame(lobbyBgLoop);
     }
 
     function connect() {
@@ -259,6 +356,7 @@
     function removeBot(id) { ws.send(JSON.stringify({ t: "removeBot", id })); }
     function startMatch() { ws.send(JSON.stringify({ t: "start" })); }
     function playAgain() { ws.send(JSON.stringify({ t: "playAgain" })); }
+    function backToLobby() { ws.send(JSON.stringify({ t: "backToLobby" })); }
 
     function handleMessage(msg) {
       switch (msg.t) {
@@ -267,6 +365,7 @@
           break;
         case 'lobby':
           renderLobby(msg);
+          showScreen('lobbyScreen');
           break;
         case 'begin':
           setupGame(msg);
@@ -313,6 +412,7 @@
         players[p.id] = { x: p.x, y: p.y, color: p.color, name: p.name, alive: true, trail: [[p.x, p.y]] };
       });
       document.getElementById('hudNames').textContent = msg.players.map(p => p.name).join(' · ');
+      document.getElementById('hudEndBtn').style.display = isHost ? 'inline-block' : 'none';
 
       canvas = document.getElementById('canvas');
       const dpr = window.devicePixelRatio || 1;
@@ -370,11 +470,14 @@
     }
 
     function showEnd(winnerId) {
-      showScreen('endScreen');
+      // Overlay on top of the game screen (don't hide it) so the final
+      // board position stays visible behind the result panel.
+      document.getElementById('endScreen').classList.add('active');
       const winner = players[winnerId];
       document.getElementById('endWinner').textContent = winner ? `${winner.name} wins!` : 'Draw — no survivors';
       document.getElementById('endWinner').style.color = winner ? winner.color : '#ccc';
       document.getElementById('playAgainBtn').style.display = isHost ? 'inline-block' : 'none';
+      document.getElementById('backToLobbyBtn').style.display = isHost ? 'inline-block' : 'none';
       document.getElementById('waitMsg').style.display = isHost ? 'none' : 'block';
     }
 

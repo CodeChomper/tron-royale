@@ -9,7 +9,7 @@
 #define AP_PASS "lightcycle" // 8+ chars, or "" for open network
 #define MAX_PLAYERS 8
 #define GRID_W 40
-#define GRID_H 26
+#define GRID_H 40
 #define TICK_MS_START 140
 #define TICK_MS_MIN 70
 #define SPEEDUP_EVERY 40
@@ -459,6 +459,16 @@ void handleJoin(AsyncWebSocketClient *client, const String &name)
   sendLobby();
 }
 
+void backToLobby()
+{
+  state = LOBBY;
+  clearGrid();
+  for (int i = 0; i < MAX_PLAYERS; i++)
+    if (players[i].active)
+      players[i].alive = false;
+  sendLobby();
+}
+
 void handleDisconnect(uint32_t clientId)
 {
   int idx = findPlayerIndexByClientId(clientId);
@@ -477,6 +487,26 @@ void handleDisconnect(uint32_t clientId)
         break;
       }
   }
+
+  bool anyHuman = false;
+  for (int i = 0; i < MAX_PLAYERS; i++)
+    if (players[i].active && !players[i].isBot)
+      anyHuman = true;
+
+  if (!anyHuman)
+  {
+    // No human clients left connected (mid-game or otherwise) — reset the
+    // whole match so the AP is immediately ready for a fresh set of joins
+    // instead of getting stuck outside LOBBY with an unreachable hostId.
+    for (int i = 0; i < MAX_PLAYERS; i++)
+      players[i] = Player();
+    hostId = 0;
+    nextPlayerId = 1;
+    state = LOBBY;
+    clearGrid();
+    return;
+  }
+
   if (state == LOBBY)
     sendLobby();
 }
@@ -501,7 +531,7 @@ void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client,
 
   if (strcmp(t, "join") == 0)
   {
-    handleJoin(client, String((const char *)doc["name"] | ""));
+    handleJoin(client, String(doc["name"] | ""));
   }
   else if (strcmp(t, "turn") == 0)
   {
@@ -532,6 +562,12 @@ void onWsEvent(AsyncWebSocket *server, AsyncWebSocketClient *client,
     int idx = findPlayerIndexByClientId(client->id());
     if (idx >= 0 && players[idx].id == hostId && state == ROUND_OVER)
       beginCountdown();
+  }
+  else if (strcmp(t, "backToLobby") == 0)
+  {
+    int idx = findPlayerIndexByClientId(client->id());
+    if (idx >= 0 && players[idx].id == hostId && state != LOBBY)
+      backToLobby();
   }
 }
 
