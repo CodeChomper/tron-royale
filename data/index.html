@@ -346,9 +346,11 @@
     }
     connect();
 
+    let hasJoined = false;
     document.getElementById('joinBtn').onclick = () => {
       const name = document.getElementById('nameInput').value.trim();
       ws.send(JSON.stringify({ t: "join", name }));
+      hasJoined = true;
       showScreen('lobbyScreen');
     };
 
@@ -365,7 +367,11 @@
           break;
         case 'lobby':
           renderLobby(msg);
-          showScreen('lobbyScreen');
+          // Every open tab has a live WebSocket and receives this broadcast,
+          // even ones still sitting on the join screen — only force-switch
+          // clients that have actually joined, so someone else joining
+          // doesn't yank a friend off their in-progress name entry.
+          if (hasJoined) showScreen('lobbyScreen');
           break;
         case 'begin':
           setupGame(msg);
